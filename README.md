@@ -1,29 +1,80 @@
-# Monitor do Aquecedor (ESP32 + MQTT + OPC UA)
+# Monitor do Aquecedor
 
-Mede a temperatura de entrada e de saída do aquecedor por fora do cano, detecta o pressurizador ligado pela vibração, acompanha a pilha do aquecedor (inclusive a queda na ignição) e expõe tudo por MQTT e por um servidor OPC UA no Node-RED. Nenhum cano é furado.
+Monitor de aquecedor a gás com ESP32, MQTT, Node-RED e servidor OPC UA, sem furar nenhum cano.
 
-```
-ESP32 --MQTT--> Mosquitto (PC) --> Node-RED --OPC UA (porta 54845)--> UaExpert / Elipse E3
-                                         ^                                   |
-                                         +---- escrita OPC UA vira MQTT cmd -+
+O projeto foi pensado para responder, sem abrir o aquecedor:
+
+- A água está saindo quente, e quanto ela esquenta entre a entrada e a saída?
+- O pressurizador está ligado, e por quanto tempo?
+- A pilha da ignição está ficando fraca?
+
+As temperaturas são medidas por fora do cano, o pressurizador é detectado pela vibração e a pilha é lida por um divisor de tensão. Os dados saem por MQTT e ficam disponíveis como tags OPC UA, que um cliente como o UaExpert lê e ajusta.
+
+```mermaid
+flowchart LR
+    S["Sensores"] --> E["ESP32"]
+    E -->|"MQTT, Wi-Fi"| M["Mosquitto (PC)"]
+    M --> N["Node-RED (PC)"]
+    N -->|"OPC UA, porta 54845"| U["UaExpert ou supervisório"]
+    U -.->|"escrita de parâmetros"| N
+    N -.->|"comandos"| M
+    M -.->|"MQTT"| E
 ```
 
 ## Situação atual
 
-- **Já testado com hardware real:** duas DS18B20, Wi-Fi, MQTT, Node-RED, leitura e escrita por OPC UA (UaExpert).
-- **Ainda não testado com hardware:** MPU-6050 (vibração), divisor da pilha e tudo que depende deles (sessões, estimativas e alarmes).
-- Ainda não instalado no aquecedor. O Elipse E3 também não foi testado.
+| Parte | Situação |
+|---|---|
+| Duas sondas DS18B20 | Testada com hardware |
+| Wi-Fi, MQTT e Node-RED | Testada com hardware |
+| Leitura e escrita por OPC UA | Testada, com leitura no UaExpert e escrita chegando ao ESP32 |
+| Vibração (MPU-6050) | No código, ainda não testada com hardware |
+| Tensão da pilha | No código, ainda não testada com hardware |
+| Sessões, estimativas e alarmes | No código, dependem dos dois itens acima |
+| Instalação no aquecedor | Ainda não feita |
+| Elipse E3 | Ainda não testado |
 
-## Conteúdo
+## Segurança
+
+- **Não abra o aquecedor e não mexa em nada do lado do gás.** A única ligação nele é nos terminais do suporte das pilhas.
+- **Este projeto só monitora.** Ele não detecta vazamento de gás nem monóxido de carbono e não substitui detector, manutenção ou os dispositivos de segurança do aquecedor.
+- **Use só na rede de casa.** O MQTT e o OPC UA estão sem senha e sem criptografia. Não exponha as portas 1883 e 54845 à internet.
+
+## Sumário
+
+1. [Ligações](#1-ligações)
+2. [PC: Mosquitto e Node-RED (Windows)](#2-pc-mosquitto-e-node-red-windows)
+3. [Firmware](#3-firmware)
+4. [Roteiro de bancada](#4-roteiro-de-bancada-antes-de-instalar)
+5. [Instalação e calibração no local](#5-instalação-e-calibração-no-local)
+6. [Referência MQTT](#6-referência-mqtt)
+7. [Tags OPC UA](#7-tags-opc-ua-objects--aquecedor)
+8. [Problemas que apareceram](#8-problemas-que-apareceram)
+
+## Materiais
+
+| Item | Quantidade | Para quê |
+|---|---|---|
+| ESP32 DevKit (30 pinos) | 1 | Leitura dos sensores e envio por Wi-Fi |
+| Sonda DS18B20 à prova d'água | 2 | Temperatura de entrada e de saída |
+| Resistor de 4,7 kΩ | 1 | Pull-up do fio de dados das sondas |
+| MPU-6050 | 1 | Vibração do pressurizador |
+| Resistor de 100 kΩ | 2 | Divisor de tensão da pilha |
+| Potenciômetro de 10 kΩ | 1 | Simular a pilha na bancada |
+| Protoboard, jumpers e cabo USB de dados | | Montagem e gravação |
+
+## Arquivos
 
 | Arquivo | O que é |
 |---|---|
-| `firmware/monitor_aquecedor/monitor_aquecedor.ino` | Firmware do ESP32 (Arduino IDE) |
+| `firmware/monitor_aquecedor/monitor_aquecedor.ino` | Firmware do ESP32 |
 | `firmware/monitor_aquecedor/config.exemplo.h` | Modelo do `config.h`, onde ficam Wi-Fi e IP do Mosquitto |
 | `node-red/gerar_certificado.js` | Gera o certificado OPC UA e o fluxo com os caminhos do seu PC |
-| `node-red/fluxo_aquecedor.json` | Fluxo para importar no Node-RED (MQTT + servidor OPC UA) |
-| `node-red/opcua_address_space.js` | O mesmo script do servidor OPC UA, separado para leitura |
+| `node-red/fluxo_aquecedor.json` | Fluxo do Node-RED (MQTT e servidor OPC UA) |
+| `node-red/opcua_address_space.js` | Script do servidor OPC UA que já está dentro do fluxo, separado para leitura |
 | `node-red/mosquitto_lan.conf` | Configuração do Mosquitto para aceitar o ESP32 pela rede |
+
+**Versões usadas:** pacote esp32 4.0.0, PubSubClient 2.8, OneWire 2.3.8, DallasTemperature 4.1.0, Mosquitto 2.1.4, Node.js 26.15.1 e Node-RED 5.0.12, no Windows 10.
 
 ## 1. Ligações
 
@@ -43,14 +94,30 @@ ESP32 --MQTT--> Mosquitto (PC) --> Node-RED --OPC UA (porta 54845)--> UaExpert /
 
 ## 2. PC: Mosquitto e Node-RED (Windows)
 
-1. **Mosquitto:** instale pelo site oficial (mosquitto.org). A partir da versão 2.0 ele só aceita conexões locais se não houver configuração, então use o `mosquitto_lan.conf`:
-   `mosquitto -c mosquitto_lan.conf -v`
-   O arquivo deixa acesso anônimo, o que serve só para a rede de casa.
-2. **Firewall do Windows:** libere a entrada nas portas TCP 1883 (MQTT) e 54845 (OPC UA, se for acessar de outro computador).
+1. **Mosquitto:** instale pelo site oficial (mosquitto.org). A partir da versão 2.0 ele só aceita conexões locais se não houver configuração, então abra um terminal na pasta `node-red` deste projeto e use o `mosquitto_lan.conf`:
+
+   ```
+   mosquitto -c mosquitto_lan.conf -v
+   ```
+
+   Se o Mosquitto já estiver rodando como serviço do Windows, a porta 1883 estará ocupada. Nesse caso, copie as linhas do arquivo para o `mosquitto.conf` da instalação e reinicie o serviço. O arquivo deixa acesso anônimo, o que serve só para a rede de casa.
+2. **Firewall do Windows:** libere a entrada na porta TCP 1883 (MQTT), só para a rede local e no perfil Particular. A 54845 (OPC UA) só precisa ser liberada se o cliente estiver em outro computador.
 3. **Node-RED:** com o Node.js LTS instalado, rode `npm install -g --unsafe-perm node-red` e depois `node-red`. O editor abre em http://localhost:1880.
-4. **Nó OPC UA:** na pasta `.node-red`, rode `npm install node-red-contrib-opcua-server-refresh@0.2.5 --ignore-scripts` (no Node 26 a instalação normal falhou). Depois, na pasta `node-red` deste projeto, rode `node gerar_certificado.js "<caminho da pasta .node-red>"` e reinicie o Node-RED. O script cria o certificado e o arquivo `fluxo_local.json`.
+4. **Nó OPC UA:** na pasta `.node-red` do seu usuário, rode:
+
+   ```
+   npm install node-red-contrib-opcua-server-refresh@0.2.5 --ignore-scripts
+   ```
+
+   Depois, na pasta `node-red` deste projeto, gere o certificado e o arquivo `fluxo_local.json`:
+
+   ```
+   node gerar_certificado.js "C:\Users\SEU_USUARIO\.node-red"
+   ```
+
+   Reinicie o Node-RED no fim.
 5. **Importar o fluxo:** Menu > Import > selecione `fluxo_local.json` (gerado no passo 4) > Deploy. A aba "Monitor do Aquecedor" deve mostrar o servidor como ativo e o aviso "Espaco de enderecos do Aquecedor criado".
-6. **Cliente OPC UA:** no UaExpert, adicione o servidor `opc.tcp://localhost:54845` (Security: None, anônimo). As tags ficam em Objects > Aquecedor.
+6. **Cliente OPC UA:** no UaExpert, adicione o servidor `opc.tcp://localhost:54845/UA/NodeRED/Compact` (Security: None, anônimo). As tags ficam em Objects > Aquecedor.
 
 Os contadores `Banhos_Contador` e `Litros_Acumulados` ficam na memória do Node-RED e zeram quando ele reinicia. Para mantê-los, ative o armazenamento `localfilesystem` em `contextStorage` no `settings.js`.
 
@@ -80,7 +147,7 @@ O modo bancada vem ligado (`bancada = 1`) e imprime uma linha por segundo no mon
 
 - **MPU-6050:** fita dupla-face firme na carcaça do pressurizador. A orientação não importa, porque o firmware usa a magnitude da aceleração. Refaça o ajuste de `vib_on` e `vib_off` com o pressurizador real.
 - **Sondas:** abraçadeira no cano, a mais perto possível do aquecedor, coberta com isolante de tubo. Como medem a superfície do cano, leem um pouco abaixo da água. A energia calculada é uma estimativa.
-- **Vazão (teste do balde):** abra o chuveiro como vocês costumam usar, encha um balde por 1 minuto, meça os litros e grave em `vazao_lpm`.
+- **Vazão (teste do balde):** abra o chuveiro como no uso normal, encha um balde por 1 minuto, meça os litros e grave em `vazao_lpm`.
 - **Divisor da pilha:** meça a pilha com o multímetro e compare com `pilha_v`. Novo `pilha_div` = `pilha_div` atual × (tensão do multímetro / tensão lida).
 - **Limite da pilha:** o padrão de 2,3 V considera duas pilhas (3 V). Confira quantas pilhas o aquecedor usa e ajuste `pilha_alarme`. O melhor ajuste vem de observar a `pilha_min_ignicao` com pilhas novas e acompanhar a queda nas semanas seguintes.
 - **Água fria:** se o pressurizador também atende torneiras de água fria, essas sessões saem como `tipo: agua_fria`. O alarme `sem_aquecimento` só aparece quando o uso passa de `sem_aquec_s` (60 s) sem a saída esquentar, e se apaga sozinho na próxima vez que o aquecedor acender.
@@ -124,6 +191,16 @@ Parâmetros (salvos na flash do ESP32):
 
 NodeIds no formato `ns=1;s=Aquecedor.<Nome>`, por exemplo `ns=1;s=Aquecedor.T_Saida`. O servidor está sem segurança e com acesso anônimo, adequado só para a rede de casa.
 
-## Segurança
+## 8. Problemas que apareceram
 
-Não abra o aquecedor e não mexa em nada do lado do gás. A única ligação nele é nos terminais do suporte das pilhas.
+| Sintoma | O que era ou o que resolveu |
+|---|---|
+| Só uma sonda encontrada | Conferir os fios. As duas ficam em paralelo no GPIO4, com um único resistor de 4,7 kΩ |
+| O ESP32 não conecta no Wi-Fi com nome e senha certos | O nome da rede tinha apóstrofo curvo (’) e no código estava o reto ('). Copie o nome exatamente como a rede mostra |
+| Wi-Fi conectado, mas `MQTT falhou (rc=-2)` | O ESP32 estava na rede de convidados, que provavelmente isola os aparelhos. Na rede principal funcionou. Vale conferir também o IP e o firewall |
+| Erro ao instalar o nó OPC UA no Node 26 | O script de pós-instalação falha. Use `--ignore-scripts` e gere o certificado com `gerar_certificado.js` |
+| O pacote esp32 não aparece na Arduino IDE | A causa não foi identificada. Pelo `arduino-cli`, o pacote apareceu e instalou |
+
+## Licença
+
+[MIT](LICENSE). Pode usar, adaptar e distribuir, mantendo o aviso de autoria.
