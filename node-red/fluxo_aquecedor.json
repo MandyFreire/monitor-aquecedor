@@ -1,0 +1,395 @@
+[
+  {
+    "id": "a1aquec0tab00001",
+    "type": "tab",
+    "label": "Monitor do Aquecedor",
+    "disabled": false,
+    "info": "MQTT (casa/aquecedor/#) -> contexto do fluxo -> servidor OPC UA (porta 54845).\nEscritas OPC UA na pasta Configuracao viram casa/aquecedor/cmd/<param>."
+  },
+  {
+    "id": "a1aquec0brk00001",
+    "type": "mqtt-broker",
+    "name": "Mosquitto local",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "a1aquec0n0000001",
+    "type": "debug",
+    "z": "a1aquec0tab00001",
+    "name": "Sessoes",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 820,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "a1aquec0n0000002",
+    "type": "debug",
+    "z": "a1aquec0tab00001",
+    "name": "Alarmes",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 820,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "a1aquec0n0000003",
+    "type": "debug",
+    "z": "a1aquec0tab00001",
+    "name": "Comandos enviados",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 820,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "a1aquec0n0000004",
+    "type": "function",
+    "z": "a1aquec0tab00001",
+    "name": "telemetria -> contexto",
+    "func": "const d = msg.payload;\nif (typeof d !== \"object\" || d === null) return null;\nfor (const k of Object.keys(d)) {\n    let v = d[k];\n    if (k === \"pressurizador\" || k === \"aceso\" || k === \"mpu_ok\") v = (v === 1 || v === true);\n    flow.set(\"tel_\" + k, v);\n}\nflow.set(\"online\", true);\nnode.status({ fill: \"green\", shape: \"dot\", text: \"Tin \" + d.t_entrada + \" / Tout \" + d.t_saida });\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 80,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a1aquec0n0000005",
+    "type": "mqtt in",
+    "z": "a1aquec0tab00001",
+    "name": "",
+    "topic": "casa/aquecedor/telemetria",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1aquec0brk00001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 200,
+    "y": 80,
+    "wires": [
+      [
+        "a1aquec0n0000004"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000006",
+    "type": "function",
+    "z": "a1aquec0tab00001",
+    "name": "sessao -> contexto",
+    "func": "const d = msg.payload;\nif (typeof d !== \"object\" || d === null) return null;\nfor (const k of Object.keys(d)) flow.set(\"ses_\" + k, d[k]);\nif (d.tipo === \"banho\") {\n    flow.set(\"cnt_banhos\", (flow.get(\"cnt_banhos\") || 0) + 1);\n    flow.set(\"acc_litros\", (flow.get(\"acc_litros\") || 0) + (Number(d.litros_est) || 0));\n}\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 140,
+    "wires": [
+      [
+        "a1aquec0n0000001"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000007",
+    "type": "mqtt in",
+    "z": "a1aquec0tab00001",
+    "name": "",
+    "topic": "casa/aquecedor/evento/sessao",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1aquec0brk00001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 210,
+    "y": 140,
+    "wires": [
+      [
+        "a1aquec0n0000006"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000008",
+    "type": "function",
+    "z": "a1aquec0tab00001",
+    "name": "alarmes -> contexto",
+    "func": "const nome = msg.topic.split(\"/\").pop();\nconst ativo = String(msg.payload).trim() === \"1\";\nflow.set(\"alarme_\" + nome, ativo);\nmsg.payload = nome + (ativo ? \" ATIVO\" : \" normal\");\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 200,
+    "wires": [
+      [
+        "a1aquec0n0000002"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000009",
+    "type": "mqtt in",
+    "z": "a1aquec0tab00001",
+    "name": "",
+    "topic": "casa/aquecedor/alarme/+",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "a1aquec0brk00001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 200,
+    "y": 200,
+    "wires": [
+      [
+        "a1aquec0n0000008"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000010",
+    "type": "function",
+    "z": "a1aquec0tab00001",
+    "name": "status -> contexto",
+    "func": "flow.set(\"online\", String(msg.payload).trim() === \"online\");\nnode.status({ fill: flow.get(\"online\") ? \"green\" : \"red\", shape: \"ring\", text: String(msg.payload) });\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 260,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a1aquec0n0000011",
+    "type": "mqtt in",
+    "z": "a1aquec0tab00001",
+    "name": "",
+    "topic": "casa/aquecedor/status",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "a1aquec0brk00001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 190,
+    "y": 260,
+    "wires": [
+      [
+        "a1aquec0n0000010"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000012",
+    "type": "function",
+    "z": "a1aquec0tab00001",
+    "name": "cfg -> contexto",
+    "func": "const d = msg.payload;\nif (typeof d !== \"object\" || d === null) return null;\nfor (const k of Object.keys(d)) flow.set(\"cfg_\" + k, d[k]);\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 320,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "a1aquec0n0000013",
+    "type": "mqtt in",
+    "z": "a1aquec0tab00001",
+    "name": "",
+    "topic": "casa/aquecedor/cfg",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "a1aquec0brk00001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 180,
+    "y": 320,
+    "wires": [
+      [
+        "a1aquec0n0000012"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000014",
+    "type": "mqtt out",
+    "z": "a1aquec0tab00001",
+    "name": "cmd -> ESP32",
+    "topic": "",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "a1aquec0brk00001",
+    "x": 820,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "a1aquec0n0000015",
+    "type": "function",
+    "z": "a1aquec0tab00001",
+    "name": "OPC UA -> comandos MQTT",
+    "func": "// Escritas feitas pelo cliente OPC UA ficam em flow \"cmd_pend\"; aqui viram MQTT\nconst pend = flow.get(\"cmd_pend\");\nif (!pend || Object.keys(pend).length === 0) return null;\nflow.set(\"cmd_pend\", {});\nconst msgs = Object.keys(pend).map(k => ({ topic: \"casa/aquecedor/cmd/\" + k, payload: String(pend[k]) }));\nreturn [msgs];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 400,
+    "wires": [
+      [
+        "a1aquec0n0000014",
+        "a1aquec0n0000003"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000016",
+    "type": "inject",
+    "z": "a1aquec0tab00001",
+    "name": "a cada 1 s",
+    "props": [],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "2",
+    "topic": "",
+    "x": 200,
+    "y": 400,
+    "wires": [
+      [
+        "a1aquec0n0000015"
+      ]
+    ]
+  },
+  {
+    "id": "a1aquec0n0000017",
+    "type": "opcua-compact-server-refresh",
+    "z": "a1aquec0tab00001",
+    "port": 54845,
+    "endpoint": "",
+    "productUri": "",
+    "acceptExternalCommands": true,
+    "maxAllowedSessionNumber": "10",
+    "maxConnectionsPerEndpoint": "10",
+    "maxAllowedSubscriptionNumber": "100",
+    "alternateHostname": "",
+    "name": "Servidor OPC UA Aquecedor",
+    "showStatusActivities": false,
+    "showErrors": true,
+    "allowAnonymous": true,
+    "individualCerts": false,
+    "isAuditing": false,
+    "serverDiscovery": true,
+    "users": [],
+    "xmlsetsOPCUA": [],
+    "publicCertificateFile": "",
+    "privateCertificateFile": "",
+    "registerServerMethod": "1",
+    "discoveryServerEndpointUrl": "",
+    "capabilitiesForMDNS": "",
+    "maxNodesPerRead": 1000,
+    "maxNodesPerWrite": 1000,
+    "maxNodesPerHistoryReadData": 100,
+    "maxNodesPerBrowse": 3000,
+    "maxBrowseContinuationPoints": "10",
+    "maxHistoryContinuationPoints": "10",
+    "delayToInit": "1000",
+    "delayToClose": "200",
+    "serverShutdownTimeout": "100",
+    "addressSpaceScript": "function constructAlarmAddressSpace(server, addressSpace, opcua, eventObjects, done) {\n  // Servidor OPC UA do Monitor do Aquecedor.\n  // Os valores vêm do contexto do fluxo (flow), preenchido pelos nós MQTT desta mesma aba.\n  // Variáveis da pasta Configuracao são graváveis: o que um cliente OPC UA escrever\n  // vira comando MQTT em casa/aquecedor/cmd/<parametro>.\n\n  const namespace = addressSpace.getOwnNamespace();\n  const Variant = opcua.Variant;\n  const DataType = opcua.DataType;\n  const ctx = node.context().flow;\n\n  const root = addressSpace.findNode(\"RootFolder\");\n  const dev = namespace.addFolder(root.objects, { browseName: \"Aquecedor\" });\n  const fMed = namespace.addFolder(dev, { browseName: \"Medicoes\" });\n  const fSes = namespace.addFolder(dev, { browseName: \"UltimaSessao\" });\n  const fAla = namespace.addFolder(dev, { browseName: \"Alarmes\" });\n  const fCfg = namespace.addFolder(dev, { browseName: \"Configuracao\" });\n\n  function lerDouble(chave) {\n    const v = ctx.get(chave);\n    return (v === undefined || v === null || isNaN(Number(v))) ? NaN : Number(v);\n  }\n  function lerBool(chave) { return ctx.get(chave) === true; }\n\n  function varDouble(pasta, nome, chave, gravavel) {\n    const def = {\n      organizedBy: pasta,\n      browseName: nome,\n      nodeId: \"ns=1;s=Aquecedor.\" + nome,\n      dataType: \"Double\",\n      minimumSamplingInterval: 1000,\n      accessLevel: \"CurrentRead\",\n      userAccessLevel: \"CurrentRead\",\n      value: {\n        get: function () {\n          return new Variant({ dataType: DataType.Double, value: lerDouble(chave) });\n        }\n      }\n    };\n    if (gravavel) {\n      def.accessLevel = \"CurrentRead | CurrentWrite\";\n      def.userAccessLevel = \"CurrentRead | CurrentWrite\";\n      def.value.set = function (variant) {\n        const v = parseFloat(variant.value);\n        if (isNaN(v)) return opcua.StatusCodes.BadTypeMismatch;\n        ctx.set(chave, v);\n        const pend = ctx.get(\"cmd_pend\") || {};\n        pend[nome] = v;\n        ctx.set(\"cmd_pend\", pend);\n        return opcua.StatusCodes.Good;\n      };\n    }\n    return namespace.addVariable(def);\n  }\n\n  function varBool(pasta, nome, chave) {\n    return namespace.addVariable({\n      organizedBy: pasta,\n      browseName: nome,\n      nodeId: \"ns=1;s=Aquecedor.\" + nome,\n      dataType: \"Boolean\",\n      minimumSamplingInterval: 1000,\n      accessLevel: \"CurrentRead\",\n      userAccessLevel: \"CurrentRead\",\n      value: {\n        get: function () {\n          return new Variant({ dataType: DataType.Boolean, value: lerBool(chave) });\n        }\n      }\n    });\n  }\n\n  function varString(pasta, nome, chave) {\n    return namespace.addVariable({\n      organizedBy: pasta,\n      browseName: nome,\n      nodeId: \"ns=1;s=Aquecedor.\" + nome,\n      dataType: \"String\",\n      minimumSamplingInterval: 1000,\n      accessLevel: \"CurrentRead\",\n      userAccessLevel: \"CurrentRead\",\n      value: {\n        get: function () {\n          const v = ctx.get(chave);\n          return new Variant({ dataType: DataType.String, value: v === undefined || v === null ? \"\" : String(v) });\n        }\n      }\n    });\n  }\n\n  // Medições (telemetria)\n  varBool(fMed, \"Online\", \"online\");\n  varDouble(fMed, \"T_Entrada\", \"tel_t_entrada\");\n  varDouble(fMed, \"T_Saida\", \"tel_t_saida\");\n  varDouble(fMed, \"Delta_T\", \"tel_delta_t\");\n  varDouble(fMed, \"Vibracao_mg\", \"tel_vib_rms_mg\");\n  varBool(fMed, \"Pressurizador\", \"tel_pressurizador\");\n  varBool(fMed, \"Aceso\", \"tel_aceso\");\n  varDouble(fMed, \"Sessao_s\", \"tel_sessao_s\");\n  varDouble(fMed, \"Pilha_V\", \"tel_pilha_v\");\n  varDouble(fMed, \"Pilha_Min_Ignicao_V\", \"tel_pilha_min_ignicao\");\n  varDouble(fMed, \"Partidas_Hora\", \"tel_partidas_hora\");\n  varDouble(fMed, \"RSSI\", \"tel_rssi\");\n\n  // Última sessão\n  varString(fSes, \"Tipo\", \"ses_tipo\");\n  varDouble(fSes, \"Duracao_s\", \"ses_duracao_s\");\n  varDouble(fSes, \"Litros_Est\", \"ses_litros_est\");\n  varDouble(fSes, \"T_Entrada_Med\", \"ses_t_entrada_med\");\n  varDouble(fSes, \"T_Saida_Med\", \"ses_t_saida_med\");\n  varDouble(fSes, \"T_Saida_Max\", \"ses_t_saida_max\");\n  varDouble(fSes, \"Energia_kWh_Est\", \"ses_energia_kwh_est\");\n  varDouble(fSes, \"Pilha_Min_V\", \"ses_pilha_min_v\");\n  varDouble(fSes, \"Banhos_Contador\", \"cnt_banhos\");\n  varDouble(fSes, \"Litros_Acumulados\", \"acc_litros\");\n\n  // Alarmes\n  varBool(fAla, \"Pilha_Fraca\", \"alarme_pilha_fraca\");\n  varBool(fAla, \"Sem_Aquecimento\", \"alarme_sem_aquecimento\");\n\n  // Configuração (gravável -> MQTT cmd)\n  [\"vib_on\", \"vib_off\", \"t_on_s\", \"t_off_s\", \"vazao_lpm\", \"delta_aceso\",\n   \"pilha_alarme\", \"pilha_div\", \"janela_ign_s\", \"sem_aquec_s\",\n   \"min_sessao_s\", \"telem_s\", \"sondas_inv\", \"bancada\"].forEach(function (p) {\n    varDouble(fCfg, p, \"cfg_\" + p, true);\n  });\n\n  // Comando: escrever true reseta os alarmes no ESP32\n  namespace.addVariable({\n    organizedBy: fCfg,\n    browseName: \"Reset_Alarmes\",\n    nodeId: \"ns=1;s=Aquecedor.Reset_Alarmes\",\n    dataType: \"Boolean\",\n    minimumSamplingInterval: 1000,\n    accessLevel: \"CurrentRead | CurrentWrite\",\n    userAccessLevel: \"CurrentRead | CurrentWrite\",\n    value: {\n      get: function () { return new Variant({ dataType: DataType.Boolean, value: false }); },\n      set: function (variant) {\n        if (variant.value === true) {\n          const pend = ctx.get(\"cmd_pend\") || {};\n          pend[\"reset_alarmes\"] = 1;\n          ctx.set(\"cmd_pend\", pend);\n        }\n        return opcua.StatusCodes.Good;\n      }\n    }\n  });\n\n  node.warn(\"Espaco de enderecos do Aquecedor criado\");\n  done();\n}\n",
+    "x": 220,
+    "y": 500,
+    "wires": []
+  },
+  {
+    "id": "a1aquec0n0000018",
+    "type": "comment",
+    "z": "a1aquec0tab00001",
+    "name": "Endpoint: opc.tcp://<IP-do-PC>:54845  (anonimo, sem seguranca: so para rede de casa)",
+    "info": "",
+    "x": 330,
+    "y": 560,
+    "wires": []
+  }
+]

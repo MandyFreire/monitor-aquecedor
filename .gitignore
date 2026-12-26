@@ -1,0 +1,13 @@
+# Credenciais e dados da rede local
+config.h
+*.pem
+*.key
+opcua_cert/
+fluxo_local.json
+flows_cred.json
+
+# Gerados
+build/
+node_modules/
+*.log
+*.original
