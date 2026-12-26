@@ -11,7 +11,7 @@ O projeto foi pensado para responder, sem abrir o aquecedor:
 As temperaturas são medidas por fora do cano, o pressurizador é detectado pela vibração e a pilha é lida por um divisor de tensão. Os dados saem por MQTT e ficam disponíveis como tags OPC UA, que um cliente como o UaExpert lê e ajusta.
 
 ```mermaid
-flowchart LR
+flowchart TD
     S["Sensores"] --> E["ESP32"]
     E -->|"MQTT, Wi-Fi"| M["Mosquitto (PC)"]
     M --> N["Node-RED (PC)"]
