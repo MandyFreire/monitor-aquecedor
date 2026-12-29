@@ -1,5 +1,7 @@
 # Monitor do Aquecedor
 
+**Primeira vez por aqui?** Comece pelo [COMECE_AQUI.md](COMECE_AQUI.md). Em cerca de 40 minutos, sem ESP32 e sem tocar no aquecedor, você vê o caminho do dado do MQTT até o OPC UA.
+
 Monitor de aquecedor a gás com ESP32, MQTT, Node-RED e servidor OPC UA, sem furar nenhum cano.
 
 O projeto foi pensado para responder, sem abrir o aquecedor:
